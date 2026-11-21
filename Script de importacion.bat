@@ -39,7 +39,8 @@ cls
 
 cd webadminACB
 if not exist .env copy .env.example .env
-cd webadminACB\apps\bff
+cd apps\bff
+if not exist .env copy .env.example .env
 cd ../../
 cls
 node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
