@@ -4,4 +4,9 @@ powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\gatewayACB\scripts\S
 
 powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\gatewayACB\scripts\Start-AcbDev.ps1
 
-docker logs --since 1m -f api-gateway
+docker logs --since 1m -f api-Gateway
+
+bash Seed-Demo.sh
+
+cd presentationACB
+docker compose --profile tunnel up -d
