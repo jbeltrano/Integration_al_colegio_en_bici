@@ -1,0 +1,7 @@
+$env:ACB_TLS_DIR = Join-Path $env:LOCALAPPDATA 'ACB\tls-dev-nuevo'
+
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\gatewayACB\scripts\Start-AcbDev.ps1
+
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\gatewayACB\scripts\Start-AcbDev.ps1
+
+docker logs --since 1m -f api-gateway
