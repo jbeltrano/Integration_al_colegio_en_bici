@@ -234,6 +234,40 @@ function Initialize-SharedSecrets {
     }
 }
 
+function Initialize-BffEnv {
+    $bffDir = Join-Path $script:Root 'webadminACB\apps\bff'
+    $bffEnv = Join-Path $bffDir '.env'
+    $bffExample = Join-Path $bffDir '.env.example'
+    if (-not (Test-Path -LiteralPath $bffDir -PathType Container)) {
+        Write-Warning 'No se encontro webadminACB\apps\bff; se omite su .env.'
+        return
+    }
+
+    if (-not (Test-Path -LiteralPath $bffEnv)) {
+        if (-not (Test-Path -LiteralPath $bffExample)) {
+            Write-Warning 'No se encontro webadminACB\apps\bff\.env.example; se omite su .env.'
+            return
+        }
+        Copy-Item -LiteralPath $bffExample -Destination $bffEnv
+        Set-EnvValue $bffEnv 'AUTH_BASE_URL' 'https://localhost:5062'
+        Set-EnvValue $bffEnv 'ADMIN_USERS_BASE_URL' 'https://localhost:5062'
+        Set-EnvValue $bffEnv 'GEO_BASE_URL' 'https://localhost:5062'
+        Set-EnvValue $bffEnv 'REDIS_URL' 'rediss://localhost:6380'
+        Write-Info 'Creado webadminACB/apps/bff/.env desde .env.example'
+    }
+
+    $rootEnv = Join-Path $script:Root 'webadminACB\.env'
+    foreach ($name in @('SESSION_SIGNING_SECRET', 'SESSION_ENCRYPTION_KEY', 'SESSION_TTL_SECONDS', 'UPSTREAM_TIMEOUT_MS')) {
+        $value = Read-EnvValue $rootEnv $name
+        if (-not $value) { continue }
+        if ((Read-EnvValue $bffEnv $name) -cne $value) {
+            Set-EnvValue $bffEnv $name $value
+            Write-Info "Sincronizado $name en webadminACB/apps/bff/.env"
+        }
+    }
+    Protect-File $bffEnv
+}
+
 function Resolve-TlsDirectory {
     $declared = @()
     foreach ($repo in $script:Repos) {
@@ -543,6 +577,7 @@ try {
 
     Initialize-EnvFiles
     Initialize-SharedSecrets
+    Initialize-BffEnv
 
     $tls = Resolve-TlsDirectory
     Write-Ok "Directorio TLS: $tls"

@@ -227,6 +227,36 @@ for spec in SESSION_SIGNING_SECRET:48 SESSION_ENCRYPTION_KEY:32; do
   export "$name=$value"
 done
 
+# --- .env del BFF (desarrollo local) ---
+bff_env="$root/webadminACB/apps/bff/.env"
+if [[ -d "$root/webadminACB/apps/bff" ]]; then
+  if [[ ! -f "$bff_env" ]]; then
+    if [[ -f "$root/webadminACB/apps/bff/.env.example" ]]; then
+      cp -- "$root/webadminACB/apps/bff/.env.example" "$bff_env"
+      put_env "$bff_env" AUTH_BASE_URL 'https://localhost:5062'
+      put_env "$bff_env" ADMIN_USERS_BASE_URL 'https://localhost:5062'
+      put_env "$bff_env" GEO_BASE_URL 'https://localhost:5062'
+      put_env "$bff_env" REDIS_URL 'rediss://localhost:6380'
+      info 'Creado webadminACB/apps/bff/.env desde .env.example'
+    else
+      printf 'Aviso: no se encontro webadminACB/apps/bff/.env.example; se omite su .env.\n' >&2
+    fi
+  fi
+  if [[ -f "$bff_env" ]]; then
+    for name in SESSION_SIGNING_SECRET SESSION_ENCRYPTION_KEY SESSION_TTL_SECONDS UPSTREAM_TIMEOUT_MS; do
+      value="$(get_env "$root/webadminACB/.env" "$name")"
+      [[ -n "$value" ]] || continue
+      if [[ "$(get_env "$bff_env" "$name")" != "$value" ]]; then
+        put_env "$bff_env" "$name" "$value"
+        info "Sincronizado $name en webadminACB/apps/bff/.env"
+      fi
+    done
+    chmod 600 "$bff_env"
+  fi
+else
+  printf 'Aviso: no se encontro webadminACB/apps/bff; se omite su .env.\n' >&2
+fi
+
 gateway_token="$(get_env "$root/gatewayACB/.env" GPS_INTERNAL_TOKEN)"
 gps_token="$(get_env "$root/geolocaACB/.env" GPS_GATEWAY_INTERNAL_TOKEN)"
 [[ -z "$gateway_token" || -z "$gps_token" || "$gateway_token" == "$gps_token" ]] || \

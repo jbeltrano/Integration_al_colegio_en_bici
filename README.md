@@ -50,7 +50,7 @@ bash Start-ACB.sh
 
 El script es idempotente:
 
-1. Crea los `.env` que falten.
+1. Crea los `.env` que falten, incluido `webadminACB/apps/bff/.env` para desarrollo local del BFF.
 2. Genera y sincroniza los secretos de sesion, GPS y JWT.
 3. Unifica `ACB_TLS_DIR` y reutiliza o genera los certificados de desarrollo y el `truststore.p12`.
 4. Crea la red Docker `acb-net`.
@@ -114,6 +114,7 @@ El seed lee `MYSQL_ROOT_PASSWORD` desde `adminACB/.env` y es idempotente.
 
 ## Notas
 
+- El `.env` de `webadminACB/apps/bff` se genera con los mismos secretos de sesion que `webadminACB/.env` y las URLs TLS locales. Para `npm run dev:bff`, exporta antes `NODE_EXTRA_CA_CERTS` apuntando a `<ACB_TLS_DIR>/ca.crt`; Node no lo lee desde el `.env`.
 - La primera ejecucion puede tardar varios minutos: los servicios Java compilan con Maven al arrancar.
 - Si cambias los puertos en los `.env`, los scripts los respetan para las comprobaciones de la app de guias y del web admin.
 - Logs de un servicio: `docker logs -f <contenedor>`.
