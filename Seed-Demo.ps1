@@ -3,6 +3,22 @@
 $ErrorActionPreference = "Continue"
 Set-Location $PSScriptRoot
 
+function Read-EnvValue {
+  param([string]$Path, [string]$Name)
+  if (-not (Test-Path -LiteralPath $Path)) { return '' }
+  $values = @()
+  foreach ($line in [IO.File]::ReadAllLines($Path)) {
+    if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$' -and $Matches[1] -eq $Name) {
+      $values += $Matches[2].Trim().Trim('"', "'")
+    }
+  }
+  if ($values.Count -gt 0) { return $values[-1] }
+  return ''
+}
+
+$mysqlRootPassword = Read-EnvValue (Join-Path $PSScriptRoot 'adminACB\.env') 'MYSQL_ROOT_PASSWORD'
+if (-not $mysqlRootPassword) { $mysqlRootPassword = 'root_mysql_password' }
+
 $today = (Get-Date).ToString("yyyy-MM-dd")
 $schoolName = "LICEO NACIONAL AGUSTIN NIETO CABALLERO"
 
@@ -23,13 +39,13 @@ function Wait-Database {
 }
 
 Wait-Database "MySQL acb_routes_db" {
-  docker exec acb_mysql_db mysql -uroot -proot_mysql_password --batch --skip-column-names -e "SELECT 1 FROM acb_routes_db.routes LIMIT 1"
+  docker exec acb_mysql_db mysql -uroot "-p$mysqlRootPassword" --batch --skip-column-names -e "SELECT 1 FROM acb_routes_db.routes LIMIT 1"
 }
 Wait-Database "MySQL acb_users_db" {
-  docker exec acb_mysql_db mysql -uroot -proot_mysql_password --batch --skip-column-names -e "SELECT 1 FROM acb_users_db.users LIMIT 1"
+  docker exec acb_mysql_db mysql -uroot "-p$mysqlRootPassword" --batch --skip-column-names -e "SELECT 1 FROM acb_users_db.users LIMIT 1"
 }
 Wait-Database "PostgreSQL trip" {
-  docker exec acb_postgres_db psql -U postgres -d acb_operation_db -t -c "SELECT 1 FROM trip LIMIT 1"
+  docker exec -u postgres acb_postgres_db psql -U postgres -d acb_operation_db -t -c "SELECT 1 FROM trip LIMIT 1"
 }
 
 $mysql = @"
@@ -136,7 +152,7 @@ ON DUPLICATE KEY UPDATE meeting_point_id = VALUES(meeting_point_id);
 SELECT CONCAT(@route541, ',', @pe541, ',', @route542, ',', @pe542);
 "@
 
-$mysqlOutput = $mysql | docker exec -i acb_mysql_db mysql -uroot -proot_mysql_password --batch --skip-column-names 2>&1
+$mysqlOutput = $mysql | docker exec -i acb_mysql_db mysql -uroot "-p$mysqlRootPassword" --batch --skip-column-names 2>&1
 if ($LASTEXITCODE -ne 0) {
   $mysqlOutput | Write-Host
   throw "No se pudo crear la ruta demo en MySQL."
@@ -213,7 +229,7 @@ ON CONFLICT (trip_id, assignment_role) DO UPDATE SET
   planned_guide_name_snapshot = EXCLUDED.planned_guide_name_snapshot;
 "@
 
-$postgresOutput = $postgres | docker exec -i acb_postgres_db psql -U postgres -d acb_operation_db -v ON_ERROR_STOP=1 2>&1
+$postgresOutput = $postgres | docker exec -i -u postgres acb_postgres_db psql -U postgres -d acb_operation_db -v ON_ERROR_STOP=1 2>&1
 if ($LASTEXITCODE -ne 0) {
   $postgresOutput | Write-Host
   throw "No se pudieron crear los viajes demo en PostgreSQL."

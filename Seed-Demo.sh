@@ -12,7 +12,14 @@ today="$(date +%F)"
 school_name="LICEO NACIONAL AGUSTIN NIETO CABALLERO"
 mysql_container="acb_mysql_db"
 postgres_container="acb_postgres_db"
-mysql_args=(-uroot -proot_mysql_password --batch --skip-column-names)
+
+mysql_root_password=""
+if [ -f ./adminACB/.env ]; then
+  mysql_root_password="$(sed -n 's/^[[:space:]]*MYSQL_ROOT_PASSWORD=//p' ./adminACB/.env | tail -n 1 | tr -d '\r' | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
+fi
+mysql_root_password="${mysql_root_password:-root_mysql_password}"
+
+mysql_args=(-uroot "-p${mysql_root_password}" --batch --skip-column-names)
 psql_args=(-U postgres -d acb_operation_db -v ON_ERROR_STOP=1)
 
 die() {
