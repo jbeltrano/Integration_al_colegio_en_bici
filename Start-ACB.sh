@@ -73,6 +73,13 @@ compose_capture() {
   (cd "$root/$repo" && docker compose -f "$compose" "$@" 2>/dev/null)
 }
 
+show_admin_bootstrap_diagnostics() {
+  printf '\nEstado de adminACB:\n' >&2
+  compose_run adminACB ps -a || true
+  printf '\nLogs del bootstrap MySQL (ultimas lineas):\n' >&2
+  compose_run adminACB logs --tail 120 acb_mysql_replication_bootstrap || true
+}
+
 random_urlsafe() {
   openssl rand -base64 "$1" | tr '+/' '-_' | tr -d '=\n'
 }
@@ -155,15 +162,19 @@ wait_repo() {
       line="$(printf '%s\n' "$ps_output" | awk -F'|' -v s="$service" '$1 == s { print; exit }')"
       if [[ -z "$line" ]]; then all_ready=0; break; fi
       IFS='|' read -r _service state health <<< "$line"
-      if [[ "$service" == acb_mongo_replica_set_init ]]; then
-        init_id="$(compose_capture "$repo" ps -a -q acb_mongo_replica_set_init || true)"
-        if [[ -n "$init_id" ]]; then
-          init_status=''; init_code=''
-          init_info="$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$init_id" 2>/dev/null || true)"
-          read -r init_status init_code <<< "$init_info" || true
-          if [[ "$init_status" == exited && "${init_code:-0}" != 0 ]]; then all_ready=0; break; fi
+      if [[ "$service" == acb_mongo_replica_set_init || "$service" == acb_mysql_replication_bootstrap ]]; then
+        init_id="$(compose_capture "$repo" ps -a -q "$service" || true)"
+        if [[ -z "$init_id" ]]; then all_ready=0; break; fi
+        init_status=''; init_code=''
+        init_info="$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$init_id" 2>/dev/null || true)"
+        read -r init_status init_code <<< "$init_info" || true
+        if [[ "$init_status" == exited ]]; then
+          if [[ "${init_code:-1}" != 0 ]]; then
+            fail "$service fallo con codigo ${init_code:-desconocido}. Revisa: docker compose -f $repo/$(compose_for "$repo") logs $service"
+          fi
+          continue
         fi
-        continue
+        all_ready=0; break
       fi
       if [[ "$state" != running ]]; then all_ready=0; break; fi
       if [[ -n "$health" && "$health" != healthy ]]; then all_ready=0; break; fi
@@ -426,10 +437,12 @@ for repo in "${repos[@]}"; do
       compose_run "$repo" --profile tunnel down --remove-orphans || true
       if ! compose_run "$repo" "${args[@]}"; then
         rm -f "$log_file"
+        if [[ "$repo" == adminACB ]]; then show_admin_bootstrap_diagnostics; fi
         fail "No se pudo levantar $repo. Revisa el error anterior."
       fi
     else
       rm -f "$log_file"
+      if [[ "$repo" == adminACB ]]; then show_admin_bootstrap_diagnostics; fi
       fail "No se pudo levantar $repo. Revisa el error anterior."
     fi
   fi

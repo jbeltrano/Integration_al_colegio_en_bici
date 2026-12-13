@@ -378,6 +378,16 @@ function Test-ImagesPresent {
     return $true
 }
 
+function Show-AdminBootstrapDiagnostics {
+    $dir = Join-Path $script:Root 'adminACB'
+    Write-Host ''
+    Write-Host 'Estado de adminACB:' -ForegroundColor Yellow
+    $null = Invoke-Docker -WorkDir $dir -Arguments @('compose', '-f', 'docker-compose.yml', 'ps', '-a')
+    Write-Host ''
+    Write-Host 'Logs del bootstrap MySQL (ultimas lineas):' -ForegroundColor Yellow
+    $null = Invoke-Docker -WorkDir $dir -Arguments @('compose', '-f', 'docker-compose.yml', 'logs', '--tail', '120', 'acb_mysql_replication_bootstrap')
+}
+
 function Start-Repo {
     param($Repo)
     $dir = Join-Path $script:Root $Repo.Name
@@ -403,6 +413,7 @@ function Start-Repo {
         if ($retry.ExitCode -eq 0) { return }
     }
 
+    if ($Repo.Name -eq 'adminACB') { Show-AdminBootstrapDiagnostics }
     Fail "No se pudo levantar $($Repo.Name). Revisa el error anterior."
 }
 
@@ -441,13 +452,17 @@ function Test-RepoReady {
         catch { return $false }
     }
 
+    $oneShotServices = @('acb_mongo_replica_set_init', 'acb_mysql_replication_bootstrap')
     foreach ($service in $expected) {
         $object = @($objects | Where-Object { $_.Service -eq $service } | Select-Object -First 1)
         if ($object.Count -eq 0) { return $false }
         $item = $object[0]
-        if ($service -eq 'acb_mongo_replica_set_init') {
-            if ($item.State -eq 'exited' -and [int]$item.ExitCode -ne 0) { return $false }
-            continue
+        if ($oneShotServices -contains $service) {
+            if ($item.State -eq 'exited') {
+                if ([int]$item.ExitCode -eq 0) { continue }
+                Fail "El servicio $service termino con error (codigo $($item.ExitCode)). Revisa: docker compose -f $($Repo.Name)/$($Repo.Compose) logs $service"
+            }
+            return $false
         }
         if ($item.State -ne 'running') { return $false }
         if ($item.Health -and $item.Health -ne 'healthy') { return $false }
